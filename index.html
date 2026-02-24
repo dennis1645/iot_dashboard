@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Irigasi Cerdas - Petani Modern</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://unpkg.com/mqtt@5.3.0/dist/mqtt.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-content">
+                <div class="logo">
+                    <span class="logo-icon">🌱</span>
+                    <h1>Irigasi Cerdas</h1>
+                </div>
+                <div class="connection-status">
+                    <span class="status-dot" id="mqttStatus"></span>
+                    <span id="statusText">Menghubungkan...</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Alert Anomali -->
+        <div class="alert-container" id="alertContainer"></div>
+
+        <!-- Info Tanaman -->
+        <div class="plant-info">
+            <div class="info-header">
+                <span class="info-icon">🌶️</span>
+                <h2>Info Tanaman Cabai</h2>
+            </div>
+            <div class="info-grid">
+                <div class="info-item">
+                    <span class="info-label">Kelembapan Tanah Optimal</span>
+                    <span class="info-value">60-80%</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Suhu Optimal</span>
+                    <span class="info-value">20-30°C</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Kelembapan Udara</span>
+                    <span class="info-value">50-70%</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Intensitas Cahaya</span>
+                    <span class="info-value">10000-15000 lux</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Kontrol Panel -->
+        <div class="control-panel">
+            <div class="panel-header">
+                <h2>Kontrol Pompa</h2>
+                <div class="mode-indicator">
+                    <span>Mode:</span>
+                    <span class="mode-badge" id="modeDisplay">AUTO</span>
+                </div>
+            </div>
+            <div class="control-buttons">
+                <button class="btn btn-success" id="btnOn">
+                    <span class="btn-icon">💧</span>
+                    Nyalakan
+                </button>
+                <button class="btn btn-danger" id="btnOff">
+                    <span class="btn-icon">⛔</span>
+                    Matikan
+                </button>
+                <button class="btn btn-primary" id="btnAuto">
+                    <span class="btn-icon">🤖</span>
+                    Mode Auto
+                </button>
+            </div>
+            <div class="pump-status">
+                <span>Status Pompa:</span>
+                <span class="pump-badge" id="pumpStatus">OFF</span>
+            </div>
+        </div>
+
+        <!-- Jadwal Penyiraman -->
+        <div class="schedule-panel">
+            <div class="panel-header">
+                <h2>⏰ Jadwal Penyiraman Otomatis</h2>
+                <div class="schedule-status">
+                    <span>Status Jadwal:</span>
+                    <span class="schedule-badge" id="scheduleStatus">Nonaktif</span>
+                </div>
+            </div>
+            
+            <form id="scheduleForm">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="wateringTime">Jam Penyiraman</label>
+                        <input type="time" id="wateringTime" required>
+                        <span class="form-hint">Format 24 jam (contoh: 07:00)</span>
+                    </div>
+                    <div class="form-group">
+                        <label for="wateringDuration">Durasi Penyiraman</label>
+                        <input type="number" id="wateringDuration" value="10" min="1" max="300" required>
+                        <span class="form-hint">Detik (1-300)</span>
+                    </div>
+                </div>
+                
+                <div class="schedule-actions">
+                    <button type="submit" class="btn btn-success btn-schedule">
+                        <span class="btn-icon">✅</span>
+                        Aktifkan Jadwal
+                    </button>
+                    <button type="button" class="btn btn-danger btn-schedule" id="btnStopSchedule">
+                        <span class="btn-icon">⏹️</span>
+                        Nonaktifkan Jadwal
+                    </button>
+                </div>
+            </form>
+
+            <!-- Info Jadwal Aktif -->
+            <div class="active-schedule" id="activeScheduleInfo" style="display: none;">
+                <div class="schedule-info-header">
+                    <span class="schedule-icon">📅</span>
+                    <h3>Jadwal Aktif</h3>
+                </div>
+                <div class="schedule-details">
+                    <div class="schedule-detail-item">
+                        <span class="detail-label">Waktu Penyiraman:</span>
+                        <span class="detail-value" id="displayWateringTime">--:--</span>
+                    </div>
+                    <div class="schedule-detail-item">
+                        <span class="detail-label">Durasi:</span>
+                        <span class="detail-value" id="displayWateringDuration">-- detik</span>
+                    </div>
+                    <div class="schedule-detail-item">
+                        <span class="detail-label">Penyiraman Berikutnya:</span>
+                        <span class="detail-value countdown" id="nextWateringCountdown">--</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sensor Cards -->
+        <div class="sensor-grid">
+            <div class="sensor-card">
+                <div class="sensor-icon temp">🌡️</div>
+                <div class="sensor-content">
+                    <h3>Suhu</h3>
+                    <p class="sensor-value" id="tempValue">--</p>
+                    <span class="sensor-unit">°C</span>
+                </div>
+            </div>
+            <div class="sensor-card">
+                <div class="sensor-icon humidity">💧</div>
+                <div class="sensor-content">
+                    <h3>Kelembapan Udara</h3>
+                    <p class="sensor-value" id="humValue">--</p>
+                    <span class="sensor-unit">%</span>
+                </div>
+            </div>
+            <div class="sensor-card">
+                <div class="sensor-icon soil">🌱</div>
+                <div class="sensor-content">
+                    <h3>Kelembapan Tanah</h3>
+                    <p class="sensor-value" id="soilValue">--</p>
+                    <span class="sensor-unit">ADC</span>
+                </div>
+            </div>
+            <div class="sensor-card">
+                <div class="sensor-icon light">☀️</div>
+                <div class="sensor-content">
+                    <h3>Intensitas Cahaya</h3>
+                    <p class="sensor-value" id="luxValue">--</p>
+                    <span class="sensor-unit">lux</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Threshold Configuration -->
+        <div class="config-panel">
+            <h2>Pengaturan Threshold</h2>
+            <form id="thresholdForm">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="soilThreshold">Kelembapan Tanah Minimum</label>
+                        <input type="number" id="soilThreshold" value="3000" min="0" max="4095">
+                        <span class="form-hint">0-4095 ADC</span>
+                    </div>
+                    <div class="form-group">
+                        <label for="tempThreshold">Suhu Minimum</label>
+                        <input type="number" id="tempThreshold" value="30" step="0.1" min="0" max="50">
+                        <span class="form-hint">°C</span>
+                    </div>
+                    <div class="form-group">
+                        <label for="luxThreshold">Intensitas Cahaya Minimum</label>
+                        <input type="number" id="luxThreshold" value="500" min="0" max="100000">
+                        <span class="form-hint">lux</span>
+                    </div>
+                    <div class="form-group">
+                        <label for="humThreshold">Kelembapan Udara Minimum</label>
+                        <input type="number" id="humThreshold" value="50" step="0.1" min="0" max="100">
+                        <span class="form-hint">%</span>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-full">
+                    <span class="btn-icon">💾</span>
+                    Simpan Pengaturan
+                </button>
+            </form>
+        </div>
+
+        <!-- Charts -->
+        <div class="charts-grid">
+            <div class="chart-container">
+                <h3>Grafik Suhu</h3>
+                <canvas id="tempChart"></canvas>
+            </div>
+            <div class="chart-container">
+                <h3>Grafik Kelembapan Udara</h3>
+                <canvas id="humChart"></canvas>
+            </div>
+            <div class="chart-container">
+                <h3>Grafik Kelembapan Tanah</h3>
+                <canvas id="soilChart"></canvas>
+            </div>
+            <div class="chart-container">
+                <h3>Grafik Intensitas Cahaya</h3>
+                <canvas id="luxChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>© 2026 Dashboard Irigasi Cerdas - Kelompok 1 IOT 2023</p>
+        </footer>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
